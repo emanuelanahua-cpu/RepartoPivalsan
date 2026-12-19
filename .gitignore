@@ -49,3 +49,8 @@ linux/flutter/generated_plugins.cmake
 dist/
 *.apk
 *.aab
+# Widget Preview related
+.widget_preview/
+
+# Archivo local de DevTools
+devtools_options.yaml

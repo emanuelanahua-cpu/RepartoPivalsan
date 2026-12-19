@@ -40,6 +40,43 @@ void main() {
       expect(esDeHoy('2026-12-17 00:00:00', null, hoy), isTrue);
       expect(esDeHoy(null, '2026-12-16 08:00:00', hoy), isFalse);
     });
+
+    test('fechas para pedidos nuevos (hoy, mañana u otra fecha)', () {
+      final ahora = DateTime(2026, 12, 18, 22, 30);
+      expect(fechaIso(DateTime(2026, 12, 19)), '2026-12-19');
+      expect(fechaIso(DateTime(2027, 1, 5)), '2027-01-05');
+      expect(etiquetaEntrega(DateTime(2026, 12, 18), ahora), 'Hoy');
+      expect(etiquetaEntrega(DateTime(2026, 12, 19), ahora), 'Mañana');
+      expect(
+        etiquetaEntrega(DateTime(2026, 12, 21), ahora),
+        'lunes, 21 de diciembre',
+      );
+      expect(
+        fechaLarga(DateTime(2026, 12, 19), conAnio: true),
+        'sábado, 19 de diciembre de 2026',
+      );
+      expect(fechaCorta(DateTime(2026, 12, 19), ahora), '19/12');
+      expect(fechaCorta(DateTime(2027, 1, 5), ahora), '05/01/2027');
+    });
+  });
+
+  group('Modelos de pedido nuevo', () {
+    test('Cliente y Producto toleran números como texto', () {
+      final c = Cliente.fromJson({'id': '3', 'nombre': 'Ana', 'telefono': ' 987654321 '});
+      expect(c.id, 3);
+      expect(c.nombre, 'Ana');
+      expect(c.telefono, '987654321');
+
+      final p = Producto.fromJson({'id': 2, 'nombre': 'Pan Azul', 'precio': '4.50', 'stock': '8'});
+      expect(p.id, 2);
+      expect(p.precio, 4.5);
+      expect(p.stock, 8);
+    });
+
+    test('ItemNuevoPedido se serializa como espera la API', () {
+      const item = ItemNuevoPedido(productoId: 2, cantidad: 5);
+      expect(item.toJson(), {'producto_id': 2, 'cantidad': 5});
+    });
   });
 
   group('PivalsanApi', () {

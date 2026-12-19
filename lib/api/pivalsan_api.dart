@@ -13,7 +13,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Cliente HTTP para la API local de Panadería Pivalsan.
+/// Cliente HTTP para la API de Panadería Pivalsan (red local o Internet).
 class PivalsanApi {
   PivalsanApi(String rawUrl) : baseUrl = normalizeBaseUrl(rawUrl);
 
@@ -53,6 +53,8 @@ class PivalsanApi {
       final headers = {
         'Accept': 'application/json',
         'Content-Type': 'application/json; charset=utf-8',
+        // Evita la página de aviso de los túneles gratuitos de ngrok.
+        'ngrok-skip-browser-warning': 'true',
       };
       http.Response response;
       switch (method) {
@@ -98,15 +100,15 @@ class PivalsanApi {
       rethrow;
     } on TimeoutException {
       throw ApiException(
-        'La conexión tardó demasiado. Verifica que la computadora esté encendida y en la misma Wi-Fi.',
+        'La conexión tardó demasiado. Revisa tu conexión a Internet y que la computadora de la panadería esté encendida.',
       );
     } on SocketException {
       throw ApiException(
-        'No se pudo conectar con $baseUrl. Revisa la dirección, que el sistema esté abierto en la PC y que ambos estén en la misma red Wi-Fi.',
+        'No se pudo conectar con $baseUrl. Revisa la dirección y que tengas Internet o estés en la red local de la panadería.',
       );
     } on http.ClientException {
       throw ApiException(
-        'No se pudo conectar con $baseUrl. Revisa la dirección y la conexión Wi-Fi.',
+        'No se pudo conectar con $baseUrl. Revisa la dirección y tu conexión a Internet.',
       );
     } on HandshakeException {
       throw ApiException('No se pudo establecer una conexión segura con el servidor.');
@@ -146,6 +148,58 @@ class PivalsanApi {
       }
     }
     return metodos;
+  }
+
+  Future<List<Cliente>> getClientes() async {
+    final data = await _send('GET', '/api/clientes');
+    if (data is! List) return const [];
+    final clientes = <Cliente>[];
+    for (final item in data) {
+      if (item is Map) {
+        clientes.add(Cliente.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
+    return clientes;
+  }
+
+  Future<List<Producto>> getProductos() async {
+    final data = await _send('GET', '/api/productos');
+    if (data is! List) return const [];
+    final productos = <Producto>[];
+    for (final item in data) {
+      if (item is Map) {
+        productos.add(Producto.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
+    return productos;
+  }
+
+  /// Crea un pedido nuevo (para hoy, mañana u otra fecha de entrega).
+  /// [fechaEntrega] va como 'AAAA-MM-DD'. Devuelve el id del pedido creado.
+  Future<int> crearPedido({
+    required int clienteId,
+    required String fechaEntrega,
+    required List<ItemNuevoPedido> items,
+    String? observaciones,
+    int usuarioId = 1,
+  }) async {
+    final data = await _send(
+      'POST',
+      '/api/pedidos',
+      body: {
+        'cliente_id': clienteId,
+        'usuario_id': usuarioId,
+        'fecha_entrega': fechaEntrega,
+        'observaciones': observaciones,
+        'items': items.map((i) => i.toJson()).toList(),
+      },
+    );
+    if (data is Map) {
+      final id = data['pedido_id'];
+      if (id is num) return id.toInt();
+      if (id is String) return int.tryParse(id) ?? 0;
+    }
+    return 0;
   }
 
   Future<void> cambiarEstado(int pedidoId, String estado) async {

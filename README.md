@@ -2,8 +2,9 @@
 
 App móvil **Flutter/Dart** para que los repartidores de Panadería Pivalsan
 consulten sus pedidos, marquen entregas y registren cobros desde el celular,
-conectándose a la PC que tiene encendido el sistema (backend Express + PostgreSQL
-en el puerto `3000`).
+conectándose al servidor del sistema (backend Express + PostgreSQL): puede ser
+la PC de la empresa en la red local (`http://IP:3000`) o una dirección pública
+con HTTPS si el servidor se publica en Internet (nube o túnel).
 
 - Nombre visible: **Reparto Pivalsan**
 - Org / paquete: `com.pivalsan` → Android `com.pivalsan.reparto_pivalsan`,
@@ -21,6 +22,12 @@ en el puerto `3000`).
   total / pagado / saldo. Se expanden para ver todos los productos.
 - **Filtros** Pendientes / Hoy / Todos y **búsqueda** por cliente, número de
   pedido, teléfono u observación (sin distinguir tildes ni mayúsculas).
+- **Nuevo pedido** (botón flotante **Nuevo pedido**): elige el cliente con
+  buscador, la **fecha de entrega** (Hoy / Mañana / Elegir fecha con calendario),
+  productos con cantidades (− / +), observaciones y total; guarda con
+  `POST /api/pedidos` usando el usuario admin (`usuario_id: 1`) y el pedido
+  aparece enseguida en **Pendientes**. Sirve para dejar anotados desde el celular
+  los pedidos del día siguiente sin usar papel.
 - **Acciones**: Marcar entregado, En preparación, Cancelar, Reactivar, y
   **Cobrar** con hoja inferior para monto parcial o total + método de pago
   (`POST /api/pagos`).
@@ -28,8 +35,13 @@ en el puerto `3000`).
   celulares peruanos de 9 dígitos).
 - **Tirar para actualizar** y botón de refresco; modo claro/oscuro del sistema;
   `SafeArea` para notch/Dynamic Island y barra de gestos.
-- Errores de red claros (PC apagada, IP incorrecta, Wi-Fi distinta) con botón
-  **Reintentar** y acceso directo a **Cambiar dirección del servidor**.
+- **Funciona con Wi-Fi o datos móviles**: no exige estar en la misma red; solo
+  necesita que la dirección configurada sea accesible. Se puede dejar la
+  dirección fija al compilar con
+  `--dart-define=PIVALSAN_SERVER_URL=https://tu-servidor` para que el
+  repartidor abra la app y entre directo a los pedidos sin configurar nada.
+- Errores de red claros (sin conexión, IP incorrecta o servidor apagado) con
+  botón **Reintentar** y acceso directo a **Cambiar dirección del servidor**.
 
 ## Estructura
 
@@ -37,10 +49,11 @@ en el puerto `3000`).
 reparto_pivalsan/
 ├── lib/
 │   ├── main.dart                    App, tema y decisión configuración/reparto
-│   ├── api/pivalsan_api.dart        Cliente HTTP (health, pedidos, pagos, estado)
-│   ├── models/pedido.dart           Pedido, PedidoItem, MetodoPago
+│   ├── api/pivalsan_api.dart        Cliente HTTP (health, pedidos, clientes, productos, pagos)
+│   ├── models/pedido.dart           Pedido, PedidoItem, MetodoPago, Cliente, Producto
 │   ├── screens/config_screen.dart   Configuración y prueba del servidor
 │   ├── screens/reparto_screen.dart  Lista, filtros, acciones y hoja de cobro
+│   ├── screens/nuevo_pedido_screen.dart  Formulario de pedido nuevo con fecha de entrega
 │   ├── widgets/pedido_card.dart     Tarjeta de pedido
 │   └── utils/formato.dart           Moneda, fechas, búsqueda, teléfono
 ├── test/widget_test.dart            Pruebas de formato, API, modelo y widget
@@ -193,6 +206,10 @@ flutter run -d linux
 | --- | --- | --- |
 | GET | `/api/health` | Probar conexión (`{"ok":true,"db":"conectada"}`) |
 | GET | `/api/pedidos/reparto?filtro=todos` | Lista de pedidos del reparto |
+| POST | `/api/pedidos` | Pedido nuevo: `{ "cliente_id", "usuario_id": 1, "fecha_entrega": "AAAA-MM-DD", "observaciones", "items": [{ "producto_id", "cantidad" }] }` |
+| GET | `/api/clientes` | Clientes para el formulario de pedido nuevo |
+| GET | `/api/productos` | Productos activos con precio y stock |
+| GET | `/api/red` | IPs locales, `publica` y `reparto_publico` (si hay `PUBLIC_URL`) |
 | PATCH | `/api/pedidos/:id/estado` | `{ "estado": "en_preparacion\|entregado\|cancelado\|reservado" }` |
 | GET | `/api/metodos-pago` | Efectivo, Yape, Plin, Tarjeta… |
 | POST | `/api/pagos` | `{ "pedido_id", "metodo_pago_id", "usuario_id": 1, "monto" }` |
@@ -220,3 +237,32 @@ cliente Dart de la app.
   proyecto `reparto_pivalsan`.
 - No hay Mac en este entorno: el `.ipa` no se puede generar localmente, solo en
   la nube con Codemagic o GitHub Actions. El APK sí se compila y firma aquí.
+
+
+## 8. Acceso desde fuera de la empresa (recomendado: todo en la nube)
+
+Para que los repartidores usen la app con **datos móviles** sin depender de que
+la PC de la empresa esté encendida ni de su Wi-Fi:
+
+1. **Base de datos**: PostgreSQL administrado, p. ej. **Neon** (plan gratuito,
+   0.5 GB; se suspende por inactividad y despierta solo) o **Supabase**
+   (500 MB gratis; se pausa tras una semana sin uso y se reactiva en el panel).
+   En `backend/.env`:
+   `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` y `DB_SSL=true`.
+   Luego `npm run db:init` crea las tablas y la semilla.
+2. **Servidor**: el backend Node (que también sirve `frontend/dist`) en Render,
+   Railway o un VPS pequeño. El plan gratuito de Render duerme el servicio a los
+   15 minutos sin tráfico (el primer repartidor esperaría ~50 s); para
+   producción conviene un plan pago pequeño o un VPS.
+3. **HTTPS**: los hostings anteriores ya dan una URL `https://…` con
+   certificado; no hay que abrir puertos ni tocar el router.
+4. **App preconfigurada**: compila el APK/IPA con la URL fija:
+   `flutter build apk --release --dart-define=PIVALSAN_SERVER_URL=https://tu-servidor`
+   (el workflow de GitHub Actions se puede ajustar con `--dart-define`). Así el
+   repartidor instala la app, la abre y ya está dentro de la lista de pedidos.
+
+Alternativa sin nube: dejar la PC encendida siempre y publicar solo el servidor
+con **Cloudflare Tunnel** (URL fija `https://reparto.tudominio.com`) o
+**Tailscale** (instalar la app VPN en cada celular y usar `http://100.x.y.z:3000`).
+En ambos casos escribe la dirección pública en `PUBLIC_URL=` dentro de
+`backend/.env` para que la pestaña **Reparto** la muestre y se pueda copiar.

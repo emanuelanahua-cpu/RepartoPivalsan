@@ -118,3 +118,63 @@ class MetodoPago {
     );
   }
 }
+
+double _asInt(dynamic valor) {
+  if (valor is int) return valor.toDouble();
+  if (valor is num) return valor.toDouble();
+  if (valor is String) return double.tryParse(valor) ?? 0;
+  return 0;
+}
+
+class Cliente {
+  const Cliente({required this.id, required this.nombre, this.telefono});
+
+  final int id;
+  final String nombre;
+  final String? telefono;
+
+  factory Cliente.fromJson(Map<String, dynamic> json) {
+    final tel = json['telefono'];
+    return Cliente(
+      id: _asInt(json['id']).toInt(),
+      nombre: _asText(json['nombre']),
+      telefono: (tel == null || '$tel'.trim().isEmpty) ? null : '$tel'.trim(),
+    );
+  }
+}
+
+class Producto {
+  const Producto({
+    required this.id,
+    required this.nombre,
+    required this.precio,
+    required this.stock,
+  });
+
+  final int id;
+  final String nombre;
+  final double precio;
+  final int stock;
+
+  factory Producto.fromJson(Map<String, dynamic> json) {
+    return Producto(
+      id: _asInt(json['id']).toInt(),
+      nombre: _asText(json['nombre']),
+      precio: _asDouble(json['precio']),
+      stock: _asInt(json['stock']).toInt(),
+    );
+  }
+}
+
+/// Línea de un pedido nuevo: producto y cantidad (entera, como en la base).
+class ItemNuevoPedido {
+  const ItemNuevoPedido({required this.productoId, required this.cantidad});
+
+  final int productoId;
+  final int cantidad;
+
+  Map<String, dynamic> toJson() => {
+    'producto_id': productoId,
+    'cantidad': cantidad,
+  };
+}

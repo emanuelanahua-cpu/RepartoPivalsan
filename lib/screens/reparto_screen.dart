@@ -7,6 +7,7 @@ import '../models/pedido.dart';
 import '../utils/formato.dart';
 import '../widgets/pedido_card.dart';
 import 'config_screen.dart';
+import 'nuevo_pedido_screen.dart';
 
 enum FiltroReparto { pendientes, hoy, todos }
 
@@ -94,6 +95,32 @@ class _RepartoScreenState extends State<RepartoScreen> {
         _error = 'No se pudieron cargar los pedidos.';
       });
     }
+  }
+
+  Future<void> _abrirNuevoPedido() async {
+    final creado = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => NuevoPedidoScreen(api: _api),
+      ),
+    );
+    if (creado == null || !mounted) return;
+    setState(() {
+      _filtro = FiltroReparto.pendientes;
+      _consulta = '';
+      _busquedaCtrl.clear();
+    });
+    await _recargar(silencioso: true);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          creado > 0
+              ? 'Pedido #$creado guardado. Ya aparece en Pendientes.'
+              : 'Pedido guardado. Ya aparece en Pendientes.',
+        ),
+      ),
+    );
   }
 
   Future<void> _refrescarVisual() async {
@@ -242,6 +269,16 @@ class _RepartoScreenState extends State<RepartoScreen> {
 
     return Scaffold(
       backgroundColor: pageBg,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _abrirNuevoPedido,
+        backgroundColor: kBrandGreen,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Nuevo pedido',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
       body: RefreshIndicator(
         onRefresh: _refrescarVisual,
         color: kBrandBrown,
@@ -334,7 +371,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _MensajeEstado(
-                  icono: Icons.wifi_off_rounded,
+                  icono: Icons.cloud_off_rounded,
                   titulo: 'Sin conexión con la panadería',
                   texto: _error!,
                   accion: FilledButton.icon(
@@ -372,7 +409,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 96),
                 sliver: SliverList.builder(
                   itemCount: visibles.length,
                   itemBuilder: (context, i) {

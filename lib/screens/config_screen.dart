@@ -49,7 +49,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
         uri.host.isEmpty) {
       setState(() {
         _error =
-            'Escribe una dirección válida, por ejemplo http://192.168.1.50:3000';
+            'Escribe una dirección válida, por ejemplo http://192.168.1.50:3000 o https://reparto.ejemplo.com';
         _estado = null;
       });
       return;
@@ -90,7 +90,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
       if (!mounted) return;
       setState(() {
         _error =
-            'No se pudo conectar. Verifica que el sistema esté abierto en la computadora y que ambos estén en la misma Wi-Fi.';
+            'No se pudo conectar. Verifica que el sistema esté encendido en la empresa y que la dirección sea accesible desde Internet o desde tu red local.';
         _estado = null;
       });
     } finally {
@@ -205,20 +205,20 @@ class _ConfigScreenState extends State<ConfigScreen> {
                         _Paso(
                           numero: '2',
                           texto:
-                              'Entra a la pestaña Reparto y mira la dirección que aparece para el celular.',
+                              'Entra a la pestaña Reparto y copia la dirección que aparece para el celular: la local si estás en la empresa o la pública si estás fuera.',
                         ),
                         SizedBox(height: 11),
                         _Paso(
                           numero: '3',
                           texto:
-                              'Escribe esa dirección aquí y toca Probar conexión y entrar.',
+                              'Escribe esa dirección aquí y toca Probar conexión y entrar. Funciona con Wi-Fi o con datos móviles.',
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'DIRECCIÓN DE LA COMPUTADORA',
+                    'DIRECCIÓN DEL SERVIDOR',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
@@ -237,7 +237,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                     onSubmitted: (_) => _probar(),
                     style: TextStyle(fontSize: 16, color: textStrong),
                     decoration: InputDecoration(
-                      hintText: 'http://192.168.1.50:3000',
+                      hintText: 'http://192.168.1.50:3000 o https://…',
                       hintStyle: TextStyle(
                         color: dark
                             ? const Color(0xFF7D899B)
@@ -343,7 +343,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.wifi_tethering_rounded),
+                          : const Icon(Icons.cloud_rounded),
                       label: Text(
                         _probando
                             ? 'Conectando…'
@@ -357,9 +357,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'El celular y la computadora deben estar en la misma red Wi-Fi. '
-                    'Si no conecta, revisa que el Firewall de Windows permita '
-                    'Node.js (puerto 3000) en redes privadas.',
+                    'Funciona con Wi-Fi, datos móviles o cualquier conexión a Internet: '
+                    'no hace falta estar en la misma red de la empresa. Solo necesita '
+                    'una dirección accesible del servidor (por ejemplo, la dirección '
+                    'pública de un túnel seguro como Cloudflare Tunnel o Tailscale). '
+                    'Si estás en la empresa y no conecta, revisa que el Firewall de '
+                    'Windows permita Node.js (puerto 3000) en redes privadas.',
                     style: TextStyle(fontSize: 12, height: 1.5, color: textMuted),
                   ),
                 ],

@@ -128,3 +128,56 @@ String telefonoWhatsapp(String? telefono) {
   if (digitos.isEmpty) return '';
   return digitos.length == 9 ? '51$digitos' : digitos;
 }
+
+const List<String> _diasSemana = [
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
+];
+const List<String> _mesesAnio = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+/// Fecha 'AAAA-MM-DD' para enviar a la API.
+String fechaIso(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${dosDigitos(d.month)}-${dosDigitos(d.day)}';
+
+/// Fecha en palabras: "sábado, 19 de diciembre" (o con el año).
+String fechaLarga(DateTime d, {bool conAnio = false}) {
+  final base =
+      '${_diasSemana[d.weekday - 1]}, ${d.day} de ${_mesesAnio[d.month - 1]}';
+  return conAnio ? '$base de ${d.year}' : base;
+}
+
+/// Fecha corta: "19/12" (o "19/12/2026" si es de otro año).
+String fechaCorta(DateTime d, [DateTime? ahora]) {
+  final hoy = ahora ?? DateTime.now();
+  final base = '${dosDigitos(d.day)}/${dosDigitos(d.month)}';
+  return d.year == hoy.year ? base : '$base/${d.year}';
+}
+
+/// "Hoy", "Mañana" o la fecha en palabras, para la entrega de un pedido.
+String etiquetaEntrega(DateTime fecha, [DateTime? ahora]) {
+  final h = ahora ?? DateTime.now();
+  final hoy = DateTime(h.year, h.month, h.day);
+  final manana = DateTime(h.year, h.month, h.day + 1);
+  final f = DateTime(fecha.year, fecha.month, fecha.day);
+  if (f == hoy) return 'Hoy';
+  if (f == manana) return 'Mañana';
+  return fechaLarga(f);
+}

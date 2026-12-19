@@ -6,6 +6,11 @@ import 'screens/config_screen.dart';
 import 'screens/reparto_screen.dart';
 
 const String kPrefsServerUrl = 'pivalsan_reparto_server_url';
+
+/// Dirección del servidor que se puede dejar fijada al compilar la app:
+///   flutter build apk --release --dart-define=PIVALSAN_SERVER_URL=https://reparto.ejemplo.com
+/// Si está vacía, la primera vez la app pide escribir la dirección.
+const String kDefaultServerUrl = String.fromEnvironment('PIVALSAN_SERVER_URL');
 const Color kBrandBrown = Color(0xFF7A3F1D);
 const Color kBrandGreen = Color(0xFF2F9E5B);
 const Color kBrandAmber = Color(0xFFD98A1F);
@@ -41,6 +46,9 @@ class PivalsanApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF141820),
       ),
       themeMode: ThemeMode.system,
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const HomeGate(),
     );
   }
@@ -74,7 +82,10 @@ class _HomeGateState extends State<HomeGate> {
         url = PivalsanApi.normalizeBaseUrl(guardada);
       }
     } catch (_) {
-      // Si falla el almacenamiento, se pedirá la dirección de nuevo.
+      // Si falla el almacenamiento, se usará la dirección por defecto.
+    }
+    if ((url == null || url.isEmpty) && kDefaultServerUrl.trim().isNotEmpty) {
+      url = PivalsanApi.normalizeBaseUrl(kDefaultServerUrl);
     }
     if (!mounted) return;
     setState(() {
