@@ -241,6 +241,11 @@ cliente Dart de la app.
 
 ## 8. Acceso desde fuera de la empresa (recomendado: todo en la nube)
 
+> **Plan gratis (Neon + Render):** guía paso a paso en
+> [`../DESPLIEGUE_GRATIS.md`](../DESPLIEGUE_GRATIS.md). En GitHub Actions la URL
+> se toma de la variable del repositorio `PIVALSAN_SERVER_URL`
+> (Settings → Secrets and variables → Actions → Variables).
+
 Para que los repartidores usen la app con **datos móviles** sin depender de que
 la PC de la empresa esté encendida ni de su Wi-Fi:
 
