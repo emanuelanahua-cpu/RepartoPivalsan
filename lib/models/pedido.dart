@@ -1,0 +1,120 @@
+double _asDouble(dynamic valor) {
+  if (valor is num) return valor.toDouble();
+  if (valor is String) return double.tryParse(valor) ?? 0;
+  return 0;
+}
+
+String _asText(dynamic valor) => valor == null ? '' : valor.toString();
+
+class PedidoItem {
+  const PedidoItem({
+    required this.producto,
+    required this.cantidad,
+    required this.precioUnitario,
+    required this.subtotal,
+  });
+
+  final String producto;
+  final double cantidad;
+  final double precioUnitario;
+  final double subtotal;
+
+  factory PedidoItem.fromJson(Map<String, dynamic> json) {
+    return PedidoItem(
+      producto: _asText(json['producto']),
+      cantidad: _asDouble(json['cantidad']),
+      precioUnitario: _asDouble(json['precio_unitario']),
+      subtotal: _asDouble(json['subtotal']),
+    );
+  }
+
+  String get cantidadTexto {
+    if (cantidad == cantidad.roundToDouble()) {
+      return cantidad.toInt().toString();
+    }
+    return cantidad.toString();
+  }
+}
+
+class Pedido {
+  const Pedido({
+    required this.pedidoId,
+    required this.clienteId,
+    required this.cliente,
+    required this.estado,
+    required this.total,
+    required this.totalPagado,
+    required this.saldo,
+    required this.estadoPago,
+    required this.telefono,
+    required this.fechaPedido,
+    required this.fechaEntrega,
+    required this.observaciones,
+    required this.items,
+  });
+
+  final int pedidoId;
+  final int clienteId;
+  final String cliente;
+  final String estado;
+  final double total;
+  final double totalPagado;
+  final double saldo;
+  final String estadoPago;
+  final String? telefono;
+  final String? fechaPedido;
+  final String? fechaEntrega;
+  final String? observaciones;
+  final List<PedidoItem> items;
+
+  factory Pedido.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final items = <PedidoItem>[];
+    if (rawItems is List) {
+      for (final item in rawItems) {
+        if (item is Map) {
+          items.add(PedidoItem.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    return Pedido(
+      pedidoId: (_asDouble(json['pedido_id'])).toInt(),
+      clienteId: (_asDouble(json['cliente_id'])).toInt(),
+      cliente: _asText(json['cliente']),
+      estado: _asText(json['estado']),
+      total: _asDouble(json['total']),
+      totalPagado: _asDouble(json['total_pagado']),
+      saldo: _asDouble(json['saldo']),
+      estadoPago: _asText(json['estado_pago']),
+      telefono: (json['telefono'] == null || '${json['telefono']}'.isEmpty)
+          ? null
+          : '${json['telefono']}',
+      fechaPedido: json['fecha_pedido']?.toString(),
+      fechaEntrega: json['fecha_entrega']?.toString(),
+      observaciones:
+          (json['observaciones'] == null || '${json['observaciones']}'.isEmpty)
+          ? null
+          : '${json['observaciones']}',
+      items: items,
+    );
+  }
+
+  bool get esPendiente => estado == 'reservado' || estado == 'en_preparacion';
+  bool get esEntregado => estado == 'entregado';
+  bool get esCancelado => estado == 'cancelado';
+  bool get tieneSaldo => saldo > 0.009;
+}
+
+class MetodoPago {
+  const MetodoPago({required this.id, required this.nombre});
+
+  final int id;
+  final String nombre;
+
+  factory MetodoPago.fromJson(Map<String, dynamic> json) {
+    return MetodoPago(
+      id: (_asDouble(json['id'])).toInt(),
+      nombre: _asText(json['nombre']),
+    );
+  }
+}

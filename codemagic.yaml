@@ -1,0 +1,67 @@
+# Codemagic CI/CD — Reparto Pivalsan (Android e iOS)
+# Se usa cuando no hay una Mac: Codemagic compila en un Mac en la nube.
+# 1) Sube este proyecto (reparto_pivalsan) a GitHub/GitLab/Bitbucket.
+# 2) En Codemagic: Add application -> selecciona el repo -> Flutter App.
+# 3) Codemagic lee este archivo automaticamente (workflow "ios-reparto-pivalsan").
+# 4) Descarga el artefacto RepartoPivalsan_sin_firmar.ipa e instalalo con
+#    Sideloadly o AltStore (Apple ID gratuito, dura 7 dias).
+#
+# Con cuenta Apple Developer de pago ($99/anio):
+#   - En Codemagic agrega la integracion "App Store Connect" (API key).
+#   - Cambia el script de compilacion por:
+#       flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+#     o usa la firma automatica de Xcode con el perfil de aprovisionamiento.
+
+workflows:
+  ios-reparto-pivalsan:
+    name: iOS - Reparto Pivalsan
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: 3.50.3
+      xcode: latest
+      cocoapods: default
+      vars:
+        APP_NAME: Reparto Pivalsan
+    scripts:
+      - name: Dependencias Flutter
+        script: |
+          flutter --version
+          flutter pub get
+      - name: Analizar y probar
+        script: |
+          flutter analyze
+          flutter test
+      - name: Compilar iOS sin firma
+        script: |
+          flutter build ios --release --no-codesign
+      - name: Empaquetar IPA sin firmar (Sideloadly / AltStore)
+        script: |
+          cd build/ios/iphoneos
+          rm -rf Payload RepartoPivalsan_sin_firmar.ipa
+          mkdir -p Payload
+          cp -R Runner.app Payload/
+          zip -r -y RepartoPivalsan_sin_firmar.ipa Payload
+          ls -lh RepartoPivalsan_sin_firmar.ipa
+    artifacts:
+      - build/ios/iphoneos/RepartoPivalsan_sin_firmar.ipa
+      - build/ios/iphoneos/Runner.app
+
+  android-reparto-pivalsan:
+    name: Android - Reparto Pivalsan
+    max_build_duration: 45
+    instance_type: linux_x2
+    environment:
+      flutter: 3.50.3
+      java: 17
+    scripts:
+      - name: Dependencias Flutter
+        script: flutter pub get
+      - name: Analizar y probar
+        script: |
+          flutter analyze
+          flutter test
+      - name: Compilar APK release
+        script: flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
