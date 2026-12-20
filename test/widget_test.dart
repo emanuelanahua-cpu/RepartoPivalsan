@@ -77,6 +77,17 @@ void main() {
       const item = ItemNuevoPedido(productoId: 2, cantidad: 5);
       expect(item.toJson(), {'producto_id': 2, 'cantidad': 5});
     });
+
+    test('RegistroProduccion tolera números como texto', () {
+      final r = RegistroProduccion.fromJson({
+        'producto_id': '4',
+        'producto': 'Pan francés',
+        'cantidad': '12',
+      });
+      expect(r.productoId, 4);
+      expect(r.producto, 'Pan francés');
+      expect(r.cantidad, 12);
+    });
   });
 
   group('PivalsanApi', () {

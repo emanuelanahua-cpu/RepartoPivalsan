@@ -47,6 +47,7 @@ class PivalsanApi {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? extraHeaders,
   }) async {
     final client = http.Client();
     try {
@@ -55,6 +56,7 @@ class PivalsanApi {
         'Content-Type': 'application/json; charset=utf-8',
         // Evita la página de aviso de los túneles gratuitos de ngrok.
         'ngrok-skip-browser-warning': 'true',
+        ...?extraHeaders,
       };
       http.Response response;
       switch (method) {
@@ -207,6 +209,93 @@ class PivalsanApi {
       'PATCH',
       '/api/pedidos/$pedidoId/estado',
       body: {'estado': estado},
+    );
+  }
+
+  /// Valida el PIN del área elegida ('reparto' o 'produccion').
+  Future<void> validarAcceso({required String area, required String pin}) async {
+    await _send(
+      'POST',
+      '/api/acceso',
+      body: {'area': area, 'pin': pin},
+    );
+  }
+
+  /// Marca el pedido como entregado y, si queda saldo, registra el pago
+  /// completo con el método elegido. Devuelve cuánto se cobró.
+  Future<double> entregarPedido({
+    required int pedidoId,
+    int? metodoPagoId,
+    int usuarioId = 1,
+  }) async {
+    final data = await _send(
+      'POST',
+      '/api/pedidos/$pedidoId/entregar',
+      body: {
+        'metodo_pago_id': metodoPagoId,
+        'usuario_id': usuarioId,
+      },
+    );
+    if (data is Map) {
+      final pagado = data['pago_registrado'];
+      if (pagado is num) return pagado.toDouble();
+      if (pagado is String) return double.tryParse(pagado) ?? 0;
+    }
+    return 0;
+  }
+
+  /// Productos con su stock actual (requiere el PIN de producción).
+  Future<List<Producto>> getProduccionProductos({required String pin}) async {
+    final data = await _send(
+      'GET',
+      '/api/produccion/productos',
+      extraHeaders: {'X-Pin-Produccion': pin},
+    );
+    if (data is! List) return const [];
+    final productos = <Producto>[];
+    for (final item in data) {
+      if (item is Map) {
+        productos.add(Producto.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
+    return productos;
+  }
+
+  /// Lo que ya se produjo hoy, agrupado por producto.
+  Future<List<RegistroProduccion>> getProduccionHoy({
+    required String pin,
+  }) async {
+    final data = await _send(
+      'GET',
+      '/api/produccion/hoy',
+      extraHeaders: {'X-Pin-Produccion': pin},
+    );
+    if (data is! List) return const [];
+    final registros = <RegistroProduccion>[];
+    for (final item in data) {
+      if (item is Map) {
+        registros.add(
+          RegistroProduccion.fromJson(Map<String, dynamic>.from(item)),
+        );
+      }
+    }
+    return registros;
+  }
+
+  /// Suma cantidades producidas al stock y registra la producción de hoy.
+  Future<void> agregarProduccion({
+    required String pin,
+    required List<ItemNuevoPedido> items,
+    int usuarioId = 1,
+  }) async {
+    await _send(
+      'POST',
+      '/api/produccion',
+      extraHeaders: {'X-Pin-Produccion': pin},
+      body: {
+        'items': items.map((i) => i.toJson()).toList(),
+        'usuario_id': usuarioId,
+      },
     );
   }
 

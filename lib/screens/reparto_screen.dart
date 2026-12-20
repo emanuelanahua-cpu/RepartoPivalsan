@@ -16,10 +16,12 @@ class RepartoScreen extends StatefulWidget {
     super.key,
     required this.serverUrl,
     required this.onServerChanged,
+    this.onCambiarArea,
   });
 
   final String serverUrl;
   final Future<void> Function(String url) onServerChanged;
+  final VoidCallback? onCambiarArea;
 
   @override
   State<RepartoScreen> createState() => _RepartoScreenState();
@@ -172,6 +174,29 @@ class _RepartoScreenState extends State<RepartoScreen> {
     }
   }
 
+  Future<void> _abrirEntrega(Pedido pedido) async {
+    if (_ocupadoId != null) return;
+    final resultado = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _EntregaSheet(
+        api: _api,
+        pedido: pedido,
+        metodos: _metodos,
+      ),
+    );
+    if (resultado == true) {
+      if (!mounted) return;
+      _avisar(
+        pedido.tieneSaldo
+            ? 'Pedido #${pedido.pedidoId} entregado y cobrado'
+            : 'Pedido #${pedido.pedidoId} entregado',
+      );
+      await _recargar(silencioso: true);
+    }
+  }
+
   Future<void> _abrirCobro(Pedido pedido) async {
     if (_ocupadoId != null) return;
     final registrado = await showModalBottomSheet<bool>(
@@ -294,6 +319,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
                 actualizando: _actualizando,
                 onServidor: _abrirServidor,
                 onRefrescar: _refrescarVisual,
+                onCambiarArea: widget.onCambiarArea,
               ),
             ),
             SliverToBoxAdapter(
@@ -422,6 +448,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
                       ocupado: _ocupadoId == p.pedidoId,
                       expandido: _expandidos.contains(p.pedidoId),
                       onCambiarEstado: (e) => _cambiarEstado(p, e),
+                      onEntregar: () => _abrirEntrega(p),
                       onCobrar: () => _abrirCobro(p),
                       onLlamar: tieneTel ? () => _llamar(p) : () {},
                       onWhatsapp: tieneTel ? () => _whatsapp(p) : () {},
@@ -452,6 +479,7 @@ class _Header extends StatelessWidget {
     required this.actualizando,
     required this.onServidor,
     required this.onRefrescar,
+    this.onCambiarArea,
   });
 
   final Color topBg;
@@ -461,6 +489,7 @@ class _Header extends StatelessWidget {
   final bool actualizando;
   final VoidCallback onServidor;
   final VoidCallback onRefrescar;
+  final VoidCallback? onCambiarArea;
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +566,15 @@ class _Header extends StatelessWidget {
                             color: Colors.white,
                           ),
                   ),
+                  if (onCambiarArea != null)
+                    IconButton(
+                      tooltip: 'Cambiar de área',
+                      onPressed: onCambiarArea,
+                      icon: const Icon(
+                        Icons.lock_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
                   IconButton(
                     tooltip: 'Configurar servidor',
                     onPressed: onServidor,
@@ -1197,6 +1235,326 @@ class _ResumenMonto extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Hoja inferior para entregar un pedido: elige el método de pago y registra
+/// el cobro completo del saldo pendiente en la misma operación.
+class _EntregaSheet extends StatefulWidget {
+  const _EntregaSheet({
+    required this.api,
+    required this.pedido,
+    required this.metodos,
+  });
+
+  final PivalsanApi api;
+  final Pedido pedido;
+  final List<MetodoPago> metodos;
+
+  @override
+  State<_EntregaSheet> createState() => _EntregaSheetState();
+}
+
+class _EntregaSheetState extends State<_EntregaSheet> {
+  int? _metodoId;
+  bool _guardando = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.metodos.isNotEmpty) {
+      _metodoId = widget.metodos.first.id;
+    }
+  }
+
+  Future<void> _confirmar() async {
+    final p = widget.pedido;
+    if (p.tieneSaldo && _metodoId == null) {
+      setState(() => _error = 'Selecciona el método de pago.');
+      return;
+    }
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      await widget.api.entregarPedido(
+        pedidoId: p.pedidoId,
+        metodoPagoId: p.tieneSaldo ? _metodoId : null,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = 'No se pudo registrar la entrega.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final surface = dark ? const Color(0xFF1E2532) : Colors.white;
+    final line = dark ? const Color(0xFF2C3647) : const Color(0xFFE2E7EF);
+    final muted = dark ? const Color(0xFF9AA6B8) : const Color(0xFF737B89);
+    final strong = dark ? const Color(0xFFE7EBF2) : const Color(0xFF202632);
+    final body = dark ? const Color(0xFFD9E0EA) : const Color(0xFF414B5A);
+    final insets = MediaQuery.of(context).viewInsets.bottom;
+    final p = widget.pedido;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: insets),
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? const Color(0xFF3A4557)
+                          : const Color(0xFFD9DEE6),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Pedido #${p.pedidoId}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Entregar a ${p.cliente}',
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: strong,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dark
+                        ? const Color(0xFF232C3B)
+                        : const Color(0xFFF7F8FA),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _ResumenMonto(
+                          label: 'Total',
+                          valor: money(p.total),
+                          color: muted,
+                          strong: body,
+                        ),
+                      ),
+                      Expanded(
+                        child: _ResumenMonto(
+                          label: 'Pagado',
+                          valor: money(p.totalPagado),
+                          color: muted,
+                          strong: body,
+                        ),
+                      ),
+                      Expanded(
+                        child: _ResumenMonto(
+                          label: 'A cobrar',
+                          valor: money(p.saldo),
+                          color: muted,
+                          strong: const Color(0xFFB23A3A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                if (!p.tieneSaldo)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? const Color(0xFF213E33)
+                          : const Color(0xFFE7F5EC),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Este pedido no tiene saldo pendiente. Solo se marcará como entregado.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: dark
+                            ? const Color(0xFF94D6B1)
+                            : const Color(0xFF267347),
+                      ),
+                    ),
+                  )
+                else ...[
+                  Text(
+                    'MÉTODO DE PAGO',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (widget.metodos.isEmpty)
+                    Text(
+                      'No hay métodos de pago configurados.',
+                      style: TextStyle(fontSize: 13.5, color: muted),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in widget.metodos)
+                          ChoiceChip(
+                            label: Text(m.nombre),
+                            selected: _metodoId == m.id,
+                            onSelected: _guardando
+                                ? null
+                                : (_) => setState(() {
+                                      _metodoId = m.id;
+                                      _error = null;
+                                    }),
+                            labelStyle: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: _metodoId == m.id
+                                  ? (dark ? Colors.white : kBrandBrown)
+                                  : strong,
+                            ),
+                            selectedColor: dark
+                                ? const Color(0xFF3B4A61)
+                                : const Color(0xFFF1E1D0),
+                            backgroundColor: dark
+                                ? const Color(0xFF232C3B)
+                                : const Color(0xFFF7F8FA),
+                            side: BorderSide(
+                              color: _metodoId == m.id
+                                  ? (dark
+                                        ? const Color(0xFF7C93B5)
+                                        : const Color(0xFFD9B38F))
+                                  : line,
+                            ),
+                            showCheckmark: false,
+                          ),
+                      ],
+                    ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? const Color(0xFF4A2C33)
+                          : const Color(0xFFFFEBEB),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: dark
+                            ? const Color(0xFF70404A)
+                            : const Color(0xFFF5D5D5),
+                      ),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: dark
+                            ? const Color(0xFFFFC1CA)
+                            : const Color(0xFFB23A3A),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _guardando ? null : _confirmar,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kBrandGreen,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: kBrandGreen.withValues(
+                        alpha: 0.65,
+                      ),
+                      disabledForegroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: _guardando
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_circle_outline_rounded),
+                    label: Text(
+                      _guardando
+                          ? 'Guardando…'
+                          : (p.tieneSaldo
+                                ? 'Confirmar entrega y cobro'
+                                : 'Confirmar entrega'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _guardando
+                      ? null
+                      : () => Navigator.of(context).pop(false),
+                  child: const Text('Cancelar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

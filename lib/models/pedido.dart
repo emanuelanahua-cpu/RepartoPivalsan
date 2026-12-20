@@ -166,7 +166,7 @@ class Producto {
   }
 }
 
-/// Línea de un pedido nuevo: producto y cantidad (entera, como en la base).
+/// Línea de un pedido nuevo o de producción: producto y cantidad entera.
 class ItemNuevoPedido {
   const ItemNuevoPedido({required this.productoId, required this.cantidad});
 
@@ -177,4 +177,25 @@ class ItemNuevoPedido {
     'producto_id': productoId,
     'cantidad': cantidad,
   };
+}
+
+/// Cantidad producida de un producto en el día (respuesta de /api/produccion/hoy).
+class RegistroProduccion {
+  const RegistroProduccion({
+    required this.productoId,
+    required this.producto,
+    required this.cantidad,
+  });
+
+  final int productoId;
+  final String producto;
+  final int cantidad;
+
+  factory RegistroProduccion.fromJson(Map<String, dynamic> json) {
+    return RegistroProduccion(
+      productoId: _asInt(json['producto_id']).toInt(),
+      producto: _asText(json['producto']),
+      cantidad: _asInt(json['cantidad']).toInt(),
+    );
+  }
 }

@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/pivalsan_api.dart';
+import 'screens/acceso_screen.dart';
 import 'screens/config_screen.dart';
+import 'screens/produccion_screen.dart';
 import 'screens/reparto_screen.dart';
 
 const String kPrefsServerUrl = 'pivalsan_reparto_server_url';
@@ -66,6 +68,8 @@ class HomeGate extends StatefulWidget {
 class _HomeGateState extends State<HomeGate> {
   bool _cargando = true;
   String? _serverUrl;
+  String? _area;
+  String _pin = '';
 
   @override
   void initState() {
@@ -105,6 +109,24 @@ class _HomeGateState extends State<HomeGate> {
     if (!mounted) return;
     setState(() {
       _serverUrl = normalizada;
+      _area = null;
+      _pin = '';
+    });
+  }
+
+  Future<void> _guardarAcceso(String area, String pin) async {
+    if (!mounted) return;
+    setState(() {
+      _area = area;
+      _pin = pin;
+    });
+  }
+
+  void _cambiarArea() {
+    if (!mounted) return;
+    setState(() {
+      _area = null;
+      _pin = '';
     });
   }
 
@@ -122,9 +144,26 @@ class _HomeGateState extends State<HomeGate> {
         onSaved: _guardarServidor,
       );
     }
-    return RepartoScreen(
-      key: ValueKey(_serverUrl),
+    if (_area == 'reparto') {
+      return RepartoScreen(
+        key: ValueKey('reparto-$_serverUrl'),
+        serverUrl: _serverUrl!,
+        onServerChanged: _guardarServidor,
+        onCambiarArea: _cambiarArea,
+      );
+    }
+    if (_area == 'produccion') {
+      return ProduccionScreen(
+        key: ValueKey('produccion-$_serverUrl'),
+        serverUrl: _serverUrl!,
+        pin: _pin,
+        onCambiarArea: _cambiarArea,
+      );
+    }
+    return AccesoScreen(
+      key: ValueKey('acceso-${_serverUrl!}'),
       serverUrl: _serverUrl!,
+      onAcceso: _guardarAcceso,
       onServerChanged: _guardarServidor,
     );
   }

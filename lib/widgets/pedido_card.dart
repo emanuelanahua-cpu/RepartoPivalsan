@@ -75,6 +75,7 @@ class PedidoCard extends StatelessWidget {
     required this.ocupado,
     required this.expandido,
     required this.onCambiarEstado,
+    required this.onEntregar,
     required this.onCobrar,
     required this.onLlamar,
     required this.onWhatsapp,
@@ -85,6 +86,7 @@ class PedidoCard extends StatelessWidget {
   final bool ocupado;
   final bool expandido;
   final void Function(String estado) onCambiarEstado;
+  final VoidCallback onEntregar;
   final VoidCallback onCobrar;
   final VoidCallback onLlamar;
   final VoidCallback onWhatsapp;
@@ -494,7 +496,7 @@ class PedidoCard extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: ocupado ? null : () => onCambiarEstado('entregado'),
+            onPressed: ocupado ? null : onEntregar,
             style: primaryStyle(kBrandGreen, Colors.white),
             icon: ocupado
                 ? const SizedBox(
@@ -506,7 +508,7 @@ class PedidoCard extends StatelessWidget {
                     ),
                   )
                 : const Icon(Icons.check_circle_outline_rounded, size: 19),
-            label: Text(ocupado ? 'Guardando…' : 'Marcar entregado'),
+            label: Text(ocupado ? 'Guardando…' : 'Entregar y cobrar'),
           ),
         ),
       );
