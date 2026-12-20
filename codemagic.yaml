@@ -1,20 +1,100 @@
 # Codemagic CI/CD — Reparto Pivalsan (Android e iOS)
-# Se usa cuando no hay una Mac: Codemagic compila en un Mac en la nube.
-# 1) Sube este proyecto (reparto_pivalsan) a GitHub/GitLab/Bitbucket.
-# 2) En Codemagic: Add application -> selecciona el repo -> Flutter App.
-# 3) Codemagic lee este archivo automaticamente (workflow "ios-reparto-pivalsan").
-# 4) Descarga el artefacto RepartoPivalsan_sin_firmar.ipa e instalalo con
-#    Sideloadly o AltStore (Apple ID gratuito, dura 7 dias).
 #
-# Con cuenta Apple Developer de pago ($99/anio):
-#   - En Codemagic agrega la integracion "App Store Connect" (API key).
-#   - Cambia el script de compilacion por:
-#       flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
-#     o usa la firma automatica de Xcode con el perfil de aprovisionamiento.
+# Flujos:
+#  1) android-reparto-pivalsan        -> APK listo para instalar en Android
+#  2) ios-testflight-reparto-pivalsan -> IPA FIRMADO que se sube solo a TestFlight
+#                                        (requiere cuenta Apple Developer de pago)
+#  3) ios-reparto-pivalsan            -> IPA sin firmar (pruebas gratis con Sideloadly)
+#
+# PARA EL FLUJO FIRMADO (ios-testflight-reparto-pivalsan):
+#  1. Inscribirse en Apple Developer Program (99 USD/anio) y crear la app en
+#     App Store Connect con el bundle id com.pivalsan.repartoPivalsan.
+#  2. En App Store Connect > Usuarios y acceso > Integraciones >
+#     App Store Connect API: crear una clave (.p8) con acceso "App Manager".
+#     Anotar el Issuer ID y el Key ID (no compartir el archivo .p8).
+#  3. En Codemagic: equipo > Integraciones > App Store Connect > agregar la
+#     integracion con el nombre EXACTO:  PIVALSAN_ASC
+#     (Issuer ID, Key ID y el archivo .p8).
+#  4. En Codemagic, en las variables de entorno de la app, crear
+#     APP_STORE_APP_ID con el numero de ID de la app en App Store Connect
+#     (App Store Connect > App > Informacion de la app > Apple ID).
+#  5. Ejecutar el flujo "iOS TestFlight - Reparto Pivalsan".
+#     Codemagic firma con certificado de distribucion, sube el build a
+#     TestFlight y Apple procesa la build en unos minutos.
+#
+#  Para publicar en el App Store (instalacion permanente, sin caducidad):
+#     enviar la build a revision desde App Store Connect o cambiar
+#     submit_to_testflight por submit_to_app_store en publishing.
 
 workflows:
+  android-reparto-pivalsan:
+    name: Android - Reparto Pivalsan
+    max_build_duration: 45
+    instance_type: linux_x2
+    environment:
+      flutter: 3.50.3
+      java: 17
+    scripts:
+      - name: Dependencias Flutter
+        script: flutter pub get
+      - name: Analizar y probar
+        script: |
+          flutter analyze
+          flutter test
+      - name: Compilar APK release
+        script: |
+          flutter build apk --release \
+            --dart-define=PIVALSAN_SERVER_URL=https://pivalsan.onrender.com
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
+
+  ios-testflight-reparto-pivalsan:
+    name: iOS TestFlight - Reparto Pivalsan
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: PIVALSAN_ASC
+    environment:
+      flutter: 3.50.3
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.pivalsan.repartoPivalsan
+      vars:
+        APP_NAME: Reparto Pivalsan
+    scripts:
+      - name: Dependencias Flutter
+        script: |
+          flutter --version
+          flutter pub get
+      - name: Analizar y probar
+        script: |
+          flutter analyze
+          flutter test
+      - name: Configurar firma automatica de iOS
+        script: xcode-project use-profiles
+      - name: Compilar IPA firmado
+        script: |
+          flutter build ipa --release \
+            --dart-define=PIVALSAN_SERVER_URL=https://pivalsan.onrender.com \
+            --build-number=$(date +%Y%m%d%H%M) \
+            --export-options-plist=$CM_BUILD_DIR/ios/ExportOptions.plist
+      - name: Verificar IPA
+        script: |
+          ls -lh build/ios/ipa/*.ipa
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        # Para publicar directo a revision del App Store:
+        # submit_to_app_store: true
+
   ios-reparto-pivalsan:
-    name: iOS - Reparto Pivalsan
+    name: iOS sin firma - Reparto Pivalsan (pruebas gratis)
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -34,7 +114,8 @@ workflows:
           flutter test
       - name: Compilar iOS sin firma
         script: |
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign \
+            --dart-define=PIVALSAN_SERVER_URL=https://pivalsan.onrender.com
       - name: Empaquetar IPA sin firmar (Sideloadly / AltStore)
         script: |
           cd build/ios/iphoneos
@@ -46,22 +127,3 @@ workflows:
     artifacts:
       - build/ios/iphoneos/RepartoPivalsan_sin_firmar.ipa
       - build/ios/iphoneos/Runner.app
-
-  android-reparto-pivalsan:
-    name: Android - Reparto Pivalsan
-    max_build_duration: 45
-    instance_type: linux_x2
-    environment:
-      flutter: 3.50.3
-      java: 17
-    scripts:
-      - name: Dependencias Flutter
-        script: flutter pub get
-      - name: Analizar y probar
-        script: |
-          flutter analyze
-          flutter test
-      - name: Compilar APK release
-        script: flutter build apk --release
-    artifacts:
-      - build/app/outputs/flutter-apk/app-release.apk
