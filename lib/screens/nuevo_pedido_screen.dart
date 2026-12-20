@@ -20,6 +20,7 @@ class NuevoPedidoScreen extends StatefulWidget {
 class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
   List<Cliente> _clientes = const [];
   List<Producto> _productos = const [];
+  List<MetodoPago> _metodos = const [];
   bool _cargando = true;
   String? _errorCarga;
 
@@ -68,11 +69,13 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
       final res = await Future.wait([
         widget.api.getClientes(),
         widget.api.getProductos(),
+        widget.api.getMetodosPago(),
       ]);
       if (!mounted) return;
       setState(() {
         _clientes = res[0] as List<Cliente>;
         _productos = res[1] as List<Producto>;
+        _metodos = res[2] as List<MetodoPago>;
         _cargando = false;
       });
     } on ApiException catch (e) {
@@ -169,6 +172,19 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
       setState(() => _error = 'Agrega al menos un producto al pedido.');
       return;
     }
+    final pago = await showModalBottomSheet<_PagoPedido>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _PagoPedidoSheet(
+        total: _total,
+        metodos: _metodos,
+      ),
+    );
+    if (pago == null || !mounted) return;
     setState(() {
       _guardando = true;
       _error = null;
@@ -180,6 +196,8 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
         fechaEntrega: fechaIso(_fecha),
         observaciones: obs.isEmpty ? null : obs,
         items: items,
+        metodoPagoId: pago.metodoPagoId,
+        montoPago: pago.monto > 0 ? pago.monto : null,
       );
       if (!mounted) return;
       Navigator.of(context).pop(id);
@@ -493,7 +511,7 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
                           label: Text(
                             _guardando
                                 ? 'Guardando…'
-                                : 'Guardar${_esManana ? ' para mañana' : _esHoy ? ' para hoy' : ''}',
+                                : 'Confirmar pedido',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -936,6 +954,420 @@ class _SelectorClienteState extends State<_SelectorCliente> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Resultado de la hoja de pago del pedido.
+class _PagoPedido {
+  const _PagoPedido({this.metodoPagoId, this.monto = 0});
+
+  final int? metodoPagoId;
+  final double monto;
+}
+
+enum _ModoPago { completo, adelanto, sinPago }
+
+/// Hoja inferior que aparece antes de confirmar el pedido: método de pago y
+/// forma de pago (completo, adelanto o dejar el saldo para la entrega).
+class _PagoPedidoSheet extends StatefulWidget {
+  const _PagoPedidoSheet({required this.total, required this.metodos});
+
+  final double total;
+  final List<MetodoPago> metodos;
+
+  @override
+  State<_PagoPedidoSheet> createState() => _PagoPedidoSheetState();
+}
+
+class _PagoPedidoSheetState extends State<_PagoPedidoSheet> {
+  late _ModoPago _modo;
+  int? _metodoId;
+  final TextEditingController _montoCtrl = TextEditingController();
+  String? _error;
+
+  bool get _sinMonto => widget.total <= 0.009;
+  bool get _puedePagar => widget.metodos.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _modo = _sinMonto || !_puedePagar ? _ModoPago.sinPago : _ModoPago.completo;
+    if (widget.metodos.isNotEmpty) {
+      _metodoId = widget.metodos.first.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    _montoCtrl.dispose();
+    super.dispose();
+  }
+
+  double? get _montoAdelanto {
+    final valor = double.tryParse(_montoCtrl.text.trim().replaceAll(',', '.'));
+    return valor;
+  }
+
+  void _confirmar() {
+    if (_sinMonto || _modo == _ModoPago.sinPago) {
+      Navigator.of(context).pop(const _PagoPedido());
+      return;
+    }
+    if (_metodoId == null) {
+      setState(() => _error = 'Selecciona el método de pago.');
+      return;
+    }
+    if (_modo == _ModoPago.completo) {
+      Navigator.of(context).pop(
+        _PagoPedido(metodoPagoId: _metodoId, monto: widget.total),
+      );
+      return;
+    }
+    final monto = _montoAdelanto;
+    if (monto == null || monto <= 0) {
+      setState(() => _error = 'Escribe el monto del adelanto.');
+      return;
+    }
+    if (monto > widget.total + 0.001) {
+      setState(() => _error = 'El adelanto no puede ser mayor que el total.');
+      return;
+    }
+    Navigator.of(context).pop(_PagoPedido(metodoPagoId: _metodoId, monto: monto));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final surface = dark ? const Color(0xFF1E2532) : Colors.white;
+    final line = dark ? const Color(0xFF2C3647) : const Color(0xFFE2E7EF);
+    final muted = dark ? const Color(0xFF9AA6B8) : const Color(0xFF737B89);
+    final strong = dark ? const Color(0xFFE7EBF2) : const Color(0xFF202632);
+    final body = dark ? const Color(0xFFD9E0EA) : const Color(0xFF414B5A);
+    final insets = MediaQuery.of(context).viewInsets.bottom;
+    final restante = widget.total - (_montoAdelanto ?? 0);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: insets),
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF3A4557) : const Color(0xFFD9DEE6),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'PAGO DEL PEDIDO',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  money(widget.total),
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: strong,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Elige cómo paga el cliente antes de confirmar.',
+                  style: TextStyle(fontSize: 13, color: muted),
+                ),
+                const SizedBox(height: 16),
+                if (_sinMonto) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF213E33) : const Color(0xFFE7F5EC),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'El pedido no tiene monto a cobrar. Se guardará sin pago.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: dark ? const Color(0xFF94D6B1) : const Color(0xFF267347),
+                      ),
+                    ),
+                  ),
+                ] else if (!_puedePagar) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF4A3A23) : const Color(0xFFFFF6E8),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'No hay métodos de pago configurados. El pedido se guardará con saldo pendiente.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: dark ? const Color(0xFFE8C48D) : const Color(0xFF8C5F19),
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    'MÉTODO DE PAGO',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in widget.metodos)
+                        ChoiceChip(
+                          label: Text(m.nombre),
+                          selected: _metodoId == m.id,
+                          onSelected: (_) => setState(() {
+                            _metodoId = m.id;
+                            _error = null;
+                          }),
+                          labelStyle: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: _metodoId == m.id
+                                ? (dark ? Colors.white : kBrandBrown)
+                                : strong,
+                          ),
+                          selectedColor: dark
+                              ? const Color(0xFF3B4A61)
+                              : const Color(0xFFF1E1D0),
+                          backgroundColor: dark
+                              ? const Color(0xFF232C3B)
+                              : const Color(0xFFF7F8FA),
+                          side: BorderSide(
+                            color: _metodoId == m.id
+                                ? (dark
+                                      ? const Color(0xFF7C93B5)
+                                      : const Color(0xFFD9B38F))
+                                : line,
+                          ),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'FORMA DE PAGO',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _OpcionPago(
+                        etiqueta: 'Pago completo',
+                        seleccionada: _modo == _ModoPago.completo,
+                        dark: dark,
+                        onTap: () => setState(() {
+                          _modo = _ModoPago.completo;
+                          _error = null;
+                        }),
+                      ),
+                      _OpcionPago(
+                        etiqueta: 'Adelanto',
+                        seleccionada: _modo == _ModoPago.adelanto,
+                        dark: dark,
+                        onTap: () => setState(() {
+                          _modo = _ModoPago.adelanto;
+                          _error = null;
+                        }),
+                      ),
+                      _OpcionPago(
+                        etiqueta: 'Sin pago ahora',
+                        seleccionada: _modo == _ModoPago.sinPago,
+                        dark: dark,
+                        onTap: () => setState(() {
+                          _modo = _ModoPago.sinPago;
+                          _error = null;
+                        }),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (_modo == _ModoPago.completo)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: dark ? const Color(0xFF213E33) : const Color(0xFFE7F5EC),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Se registrará el pago completo de ${money(widget.total)}. El pedido quedará pagado.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: dark ? const Color(0xFF94D6B1) : const Color(0xFF267347),
+                        ),
+                      ),
+                    )
+                  else if (_modo == _ModoPago.adelanto) ...[
+                    TextField(
+                      controller: _montoCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() => _error = null),
+                      decoration: InputDecoration(
+                        labelText: 'Monto del adelanto',
+                        prefixText: 'S/ ',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      restante > 0
+                          ? 'Saldo pendiente: ${money(restante)}'
+                          : 'El adelanto cubre todo el pedido.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: restante > 0 ? const Color(0xFFB23A3A) : kBrandGreen,
+                      ),
+                    ),
+                  ] else
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: dark ? const Color(0xFF232C3B) : const Color(0xFFF7F8FA),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'El pedido quedará con saldo pendiente para cobrarlo en la entrega.',
+                        style: TextStyle(fontSize: 13, height: 1.4, color: body),
+                      ),
+                    ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF4A2C33) : const Color(0xFFFFEBEB),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: dark ? const Color(0xFF70404A) : const Color(0xFFF5D5D5),
+                      ),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: dark ? const Color(0xFFFFC1CA) : const Color(0xFFB23A3A),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _confirmar,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kBrandGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    label: Text(
+                      _sinMonto || _modo == _ModoPago.sinPago
+                          ? 'Confirmar pedido'
+                          : 'Confirmar pedido y pago',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancelar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OpcionPago extends StatelessWidget {
+  const _OpcionPago({
+    required this.etiqueta,
+    required this.seleccionada,
+    required this.dark,
+    required this.onTap,
+  });
+
+  final String etiqueta;
+  final bool seleccionada;
+  final bool dark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(etiqueta),
+      selected: seleccionada,
+      onSelected: (_) => onTap(),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: seleccionada
+            ? (dark ? Colors.white : kBrandBrown)
+            : (dark ? const Color(0xFFE7EBF2) : const Color(0xFF202632)),
+      ),
+      selectedColor: dark ? const Color(0xFF3B4A61) : const Color(0xFFF1E1D0),
+      backgroundColor: dark ? const Color(0xFF232C3B) : const Color(0xFFF7F8FA),
+      side: BorderSide(
+        color: seleccionada
+            ? (dark ? const Color(0xFF7C93B5) : const Color(0xFFD9B38F))
+            : (dark ? const Color(0xFF2C3647) : const Color(0xFFE2E7EF)),
+      ),
+      showCheckmark: false,
     );
   }
 }

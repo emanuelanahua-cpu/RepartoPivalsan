@@ -184,6 +184,8 @@ class PivalsanApi {
     required List<ItemNuevoPedido> items,
     String? observaciones,
     int usuarioId = 1,
+    int? metodoPagoId,
+    double? montoPago,
   }) async {
     final data = await _send(
       'POST',
@@ -194,6 +196,8 @@ class PivalsanApi {
         'fecha_entrega': fechaEntrega,
         'observaciones': observaciones,
         'items': items.map((i) => i.toJson()).toList(),
+        'metodo_pago_id': ?metodoPagoId,
+        'monto_pago': ?montoPago,
       },
     );
     if (data is Map) {
