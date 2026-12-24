@@ -78,6 +78,18 @@ void main() {
       expect(item.toJson(), {'producto_id': 2, 'cantidad': 5});
     });
 
+    test('Repartidor se deserializa desde la API', () {
+      final r = Repartidor.fromJson({
+        'id': '5',
+        'nombre': 'Carlos',
+        'funcion': 'Repartidor',
+        'usuario': 'carlos',
+      });
+      expect(r.id, 5);
+      expect(r.nombre, 'Carlos');
+      expect(r.usuario, 'carlos');
+    });
+
     test('RegistroProduccion tolera números como texto', () {
       final r = RegistroProduccion.fromJson({
         'producto_id': '4',

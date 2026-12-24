@@ -5,6 +5,7 @@ import 'api/pivalsan_api.dart';
 import 'screens/acceso_screen.dart';
 import 'screens/config_screen.dart';
 import 'screens/produccion_screen.dart';
+import 'models/pedido.dart';
 import 'screens/reparto_screen.dart';
 
 const String kPrefsServerUrl = 'pivalsan_reparto_server_url';
@@ -70,6 +71,7 @@ class _HomeGateState extends State<HomeGate> {
   String? _serverUrl;
   String? _area;
   String _pin = '';
+  Repartidor? _repartidor;
 
   @override
   void initState() {
@@ -111,14 +113,20 @@ class _HomeGateState extends State<HomeGate> {
       _serverUrl = normalizada;
       _area = null;
       _pin = '';
+      _repartidor = null;
     });
   }
 
-  Future<void> _guardarAcceso(String area, String pin) async {
+  Future<void> _guardarAcceso(
+    String area,
+    String pin,
+    Repartidor? repartidor,
+  ) async {
     if (!mounted) return;
     setState(() {
       _area = area;
       _pin = pin;
+      _repartidor = repartidor;
     });
   }
 
@@ -127,6 +135,7 @@ class _HomeGateState extends State<HomeGate> {
     setState(() {
       _area = null;
       _pin = '';
+      _repartidor = null;
     });
   }
 
@@ -146,8 +155,9 @@ class _HomeGateState extends State<HomeGate> {
     }
     if (_area == 'reparto') {
       return RepartoScreen(
-        key: ValueKey('reparto-$_serverUrl'),
+        key: ValueKey('reparto-$_serverUrl-${_repartidor?.id ?? 0}'),
         serverUrl: _serverUrl!,
+        repartidor: _repartidor,
         onServerChanged: _guardarServidor,
         onCambiarArea: _cambiarArea,
       );

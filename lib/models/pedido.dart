@@ -51,6 +51,8 @@ class Pedido {
     required this.fechaEntrega,
     required this.observaciones,
     required this.items,
+    this.repartidorId,
+    this.repartidor,
   });
 
   final int pedidoId;
@@ -66,6 +68,8 @@ class Pedido {
   final String? fechaEntrega;
   final String? observaciones;
   final List<PedidoItem> items;
+  final int? repartidorId;
+  final String? repartidor;
 
   factory Pedido.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
@@ -96,6 +100,13 @@ class Pedido {
           ? null
           : '${json['observaciones']}',
       items: items,
+      repartidorId: json['repartidor_id'] == null
+          ? null
+          : _asDouble(json['repartidor_id']).toInt(),
+      repartidor: (json['repartidor'] == null ||
+              '${json['repartidor']}'.trim().isEmpty)
+          ? null
+          : '${json['repartidor']}'.trim(),
     );
   }
 
@@ -103,6 +114,30 @@ class Pedido {
   bool get esEntregado => estado == 'entregado';
   bool get esCancelado => estado == 'cancelado';
   bool get tieneSaldo => saldo > 0.009;
+}
+
+class Repartidor {
+  const Repartidor({
+    required this.id,
+    required this.nombre,
+    required this.funcion,
+    this.usuario,
+  });
+
+  final int id;
+  final String nombre;
+  final String funcion;
+  final String? usuario;
+
+  factory Repartidor.fromJson(Map<String, dynamic> json) {
+    final u = json['usuario'];
+    return Repartidor(
+      id: _asDouble(json['id']).toInt(),
+      nombre: _asText(json['nombre']),
+      funcion: _asText(json['funcion']),
+      usuario: (u == null || '$u'.trim().isEmpty) ? null : '$u'.trim(),
+    );
+  }
 }
 
 class MetodoPago {

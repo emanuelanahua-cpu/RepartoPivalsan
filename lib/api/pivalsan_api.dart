@@ -128,8 +128,9 @@ class PivalsanApi {
     return false;
   }
 
-  Future<List<Pedido>> getPedidos() async {
-    final data = await _send('GET', '/api/pedidos/reparto?filtro=todos');
+  Future<List<Pedido>> getPedidos({int? repartidorId}) async {
+    final filtro = repartidorId == null ? '' : '&repartidor_id=$repartidorId';
+    final data = await _send('GET', '/api/pedidos/reparto?filtro=todos$filtro');
     if (data is! List) return const [];
     final pedidos = <Pedido>[];
     for (final item in data) {
@@ -176,6 +177,19 @@ class PivalsanApi {
     return productos;
   }
 
+  /// Repartidores activos para asignar como responsable de un pedido.
+  Future<List<Repartidor>> getRepartidores() async {
+    final data = await _send('GET', '/api/trabajadores/repartidores');
+    if (data is! List) return const [];
+    final lista = <Repartidor>[];
+    for (final item in data) {
+      if (item is Map) {
+        lista.add(Repartidor.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
+    return lista;
+  }
+
   /// Crea un pedido nuevo (para hoy, mañana u otra fecha de entrega).
   /// [fechaEntrega] va como 'AAAA-MM-DD'. Devuelve el id del pedido creado.
   Future<int> crearPedido({
@@ -186,6 +200,7 @@ class PivalsanApi {
     int usuarioId = 1,
     int? metodoPagoId,
     double? montoPago,
+    int? repartidorId,
   }) async {
     final data = await _send(
       'POST',
@@ -198,6 +213,7 @@ class PivalsanApi {
         'items': items.map((i) => i.toJson()).toList(),
         'metodo_pago_id': ?metodoPagoId,
         'monto_pago': ?montoPago,
+        'repartidor_id': ?repartidorId,
       },
     );
     if (data is Map) {
@@ -223,6 +239,24 @@ class PivalsanApi {
       '/api/acceso',
       body: {'area': area, 'pin': pin},
     );
+  }
+
+  /// Valida el acceso propio de un repartidor (nombre/usuario + clave).
+  Future<Repartidor> validarRepartidor({
+    required String nombre,
+    required String clave,
+  }) async {
+    final data = await _send(
+      'POST',
+      '/api/acceso/repartidor',
+      body: {'nombre': nombre, 'clave': clave},
+    );
+    if (data is Map && data['repartidor'] is Map) {
+      return Repartidor.fromJson(
+        Map<String, dynamic>.from(data['repartidor'] as Map),
+      );
+    }
+    throw ApiException('No se pudo validar el acceso del repartidor.');
   }
 
   /// Marca el pedido como entregado y, si queda saldo, registra el pago

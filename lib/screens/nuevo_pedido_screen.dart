@@ -8,10 +8,16 @@ import '../utils/formato.dart';
 /// Pantalla para registrar un pedido desde el celular: cliente, productos y
 /// fecha de entrega (hoy, mañana o cualquier fecha futura).
 class NuevoPedidoScreen extends StatefulWidget {
-  const NuevoPedidoScreen({super.key, required this.api, this.fechaInicial});
+  const NuevoPedidoScreen({
+    super.key,
+    required this.api,
+    this.fechaInicial,
+    this.repartidorActual,
+  });
 
   final PivalsanApi api;
   final DateTime? fechaInicial;
+  final Repartidor? repartidorActual;
 
   @override
   State<NuevoPedidoScreen> createState() => _NuevoPedidoScreenState();
@@ -21,10 +27,12 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
   List<Cliente> _clientes = const [];
   List<Producto> _productos = const [];
   List<MetodoPago> _metodos = const [];
+  List<Repartidor> _repartidores = const [];
   bool _cargando = true;
   String? _errorCarga;
 
   Cliente? _cliente;
+  Repartidor? _repartidor;
   late DateTime _fecha;
   final Map<int, int> _cantidades = <int, int>{};
   final TextEditingController _obsCtrl = TextEditingController();
@@ -70,12 +78,27 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
         widget.api.getClientes(),
         widget.api.getProductos(),
         widget.api.getMetodosPago(),
+        widget.api.getRepartidores(),
       ]);
       if (!mounted) return;
+      final repartidores = res[3] as List<Repartidor>;
+      Repartidor? inicial;
+      final actual = widget.repartidorActual;
+      if (actual != null) {
+        for (final r in repartidores) {
+          if (r.id == actual.id) {
+            inicial = r;
+            break;
+          }
+        }
+        inicial ??= actual;
+      }
       setState(() {
         _clientes = res[0] as List<Cliente>;
         _productos = res[1] as List<Producto>;
         _metodos = res[2] as List<MetodoPago>;
+        _repartidores = repartidores;
+        _repartidor = inicial;
         _cargando = false;
       });
     } on ApiException catch (e) {
@@ -133,6 +156,27 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
     }
   }
 
+  Future<void> _elegirRepartidor() async {
+    final elegido = await showModalBottomSheet<Repartidor>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _SelectorRepartidor(
+        repartidores: _repartidores,
+        seleccionado: _repartidor,
+      ),
+    );
+    if (elegido != null && mounted) {
+      setState(() {
+        _repartidor = elegido;
+        _error = null;
+      });
+    }
+  }
+
   void _cambiarCantidad(int productoId, int delta) {
     setState(() {
       final actual = _cantidades[productoId] ?? 0;
@@ -161,6 +205,10 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
     FocusScope.of(context).unfocus();
     if (_cliente == null) {
       setState(() => _error = 'Elige el cliente del pedido.');
+      return;
+    }
+    if (_repartidor == null) {
+      setState(() => _error = 'Elige el repartidor responsable.');
       return;
     }
     final items = <ItemNuevoPedido>[];
@@ -193,6 +241,7 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
       final obs = _obsCtrl.text.trim();
       final id = await widget.api.crearPedido(
         clienteId: _cliente!.id,
+        repartidorId: _repartidor!.id,
         fechaEntrega: fechaIso(_fecha),
         observaciones: obs.isEmpty ? null : obs,
         items: items,
@@ -273,6 +322,47 @@ class _NuevoPedidoScreenState extends State<NuevoPedidoScreen> {
                       muted: muted,
                       textStrong: textStrong,
                       line: line,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _Seccion(
+                    titulo: 'Repartidor responsable',
+                    surface: surface,
+                    line: line,
+                    textStrong: textStrong,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Selector(
+                          icono: Icons.local_shipping_rounded,
+                          texto: _repartidor?.nombre ??
+                              'Elegir repartidor responsable',
+                          esPlaceholder: _repartidor == null,
+                          onTap: _guardando || _repartidores.isEmpty
+                              ? null
+                              : _elegirRepartidor,
+                          dark: dark,
+                          muted: muted,
+                          textStrong: textStrong,
+                          line: line,
+                        ),
+                        if (_repartidores.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Este repartidor será el responsable de entregar y cobrar el pedido.',
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'No hay repartidores activos. Regístralos en Trabajadores con su clave de acceso.',
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -953,6 +1043,130 @@ class _SelectorClienteState extends State<_SelectorCliente> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SelectorRepartidor extends StatelessWidget {
+  const _SelectorRepartidor({
+    required this.repartidores,
+    this.seleccionado,
+  });
+
+  final List<Repartidor> repartidores;
+  final Repartidor? seleccionado;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textStrong = dark ? const Color(0xFFE7EBF2) : const Color(0xFF202632);
+    final muted = dark ? const Color(0xFF9AA6B8) : const Color(0xFF737B89);
+    final line = dark ? const Color(0xFF2C3647) : const Color(0xFFE4E8EE);
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: line,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Elegir repartidor responsable',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: textStrong,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cerrar',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.close_rounded, color: muted),
+                ),
+              ],
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.5,
+            ),
+            child: repartidores.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No hay repartidores activos.',
+                      style: TextStyle(fontSize: 13.5, color: muted),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                    itemCount: repartidores.length,
+                    separatorBuilder: (_, _) => Divider(height: 1, color: line),
+                    itemBuilder: (context, i) {
+                      final r = repartidores[i];
+                      final sel = seleccionado?.id == r.id;
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        leading: CircleAvatar(
+                          backgroundColor: sel
+                              ? kBrandGreen
+                              : (dark
+                                    ? const Color(0xFF2A3443)
+                                    : const Color(0xFFF1E5D8)),
+                          foregroundColor: sel
+                              ? Colors.white
+                              : const Color(0xFF9A622F),
+                          child: Icon(
+                            Icons.local_shipping_rounded,
+                            size: 20,
+                            color: sel
+                                ? Colors.white
+                                : const Color(0xFF9A622F),
+                          ),
+                        ),
+                        title: Text(
+                          r.nombre,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: textStrong,
+                          ),
+                        ),
+                        subtitle: r.usuario == null
+                            ? null
+                            : Text(
+                                r.usuario!,
+                                style: TextStyle(fontSize: 12.5, color: muted),
+                              ),
+                        trailing: sel
+                            ? const Icon(
+                                Icons.check_circle_rounded,
+                                color: kBrandGreen,
+                              )
+                            : null,
+                        onTap: () => Navigator.of(context).pop(r),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }

@@ -17,9 +17,11 @@ class RepartoScreen extends StatefulWidget {
     required this.serverUrl,
     required this.onServerChanged,
     this.onCambiarArea,
+    this.repartidor,
   });
 
   final String serverUrl;
+  final Repartidor? repartidor;
   final Future<void> Function(String url) onServerChanged;
   final VoidCallback? onCambiarArea;
 
@@ -74,7 +76,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
     }
     try {
       final resultados = await Future.wait([
-        _api.getPedidos(),
+        _api.getPedidos(repartidorId: widget.repartidor?.id),
         _api.getMetodosPago(),
       ]);
       if (!mounted) return;
@@ -102,7 +104,10 @@ class _RepartoScreenState extends State<RepartoScreen> {
   Future<void> _abrirNuevoPedido() async {
     final creado = await Navigator.of(context).push<int>(
       MaterialPageRoute(
-        builder: (_) => NuevoPedidoScreen(api: _api),
+        builder: (_) => NuevoPedidoScreen(
+          api: _api,
+          repartidorActual: widget.repartidor,
+        ),
       ),
     );
     if (creado == null || !mounted) return;
@@ -315,6 +320,7 @@ class _RepartoScreenState extends State<RepartoScreen> {
                 topBg: topBg,
                 muted: dark ? const Color(0xFFB9C2D0) : const Color(0xFFEBD9C8),
                 serverUrl: widget.serverUrl,
+                repartidor: widget.repartidor,
                 pendientes: _totalPendientes,
                 actualizando: _actualizando,
                 onServidor: _abrirServidor,
@@ -475,6 +481,7 @@ class _Header extends StatelessWidget {
     required this.topBg,
     required this.muted,
     required this.serverUrl,
+    required this.repartidor,
     required this.pendientes,
     required this.actualizando,
     required this.onServidor,
@@ -485,6 +492,7 @@ class _Header extends StatelessWidget {
   final Color topBg;
   final Color muted;
   final String serverUrl;
+  final Repartidor? repartidor;
   final int pendientes;
   final bool actualizando;
   final VoidCallback onServidor;
@@ -524,23 +532,27 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 11),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Reparto Pivalsan',
-                          style: TextStyle(
+                          repartidor?.nombre ?? 'Reparto Pivalsan',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontSize: 21,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.4,
                             color: Colors.white,
                           ),
                         ),
-                        SizedBox(height: 1),
+                        const SizedBox(height: 1),
                         Text(
-                          'Pedidos y entregas',
-                          style: TextStyle(
+                          repartidor == null
+                              ? 'Pedidos y entregas'
+                              : 'Repartidor · Pedidos y entregas',
+                          style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
                             color: Color(0xFFEBD9C8),
